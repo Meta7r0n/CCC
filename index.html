@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Crackhouse Cleanup HTML</title>
+  <style>
+    body {
+      background-color: black;
+      color: white;
+      font-family: 'Arial', sans-serif;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+    canvas {
+      display: block;
+      margin: auto;
+      background-color: #222;
+      border: 2px solid red;
+    }
+    #hud {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      color: white;
+      font-size: 18px;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">Health: 100 | Ammo: Infinite | Weapon: Basic Gun | Level: 1 | Score: 0</div>
+  <canvas id="gameCanvas" width="800" height="600"></canvas>
+  <script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const hud = document.getElementById('hud');
+
+    let gameRunning = true;
+    let score = 0;
+
+    const player = {
+      x: 400,
+      y: 500,
+      width: 10,
+      height: 50,
+      color: 'blue',
+      speed: 5,
+      bullets: [],
+      health: 100,
+      weapon: 'Basic Gun'
+    };
+
+    const enemies = [];
+    let bloodEffects = [];
+    let bodyParts = [];
+    const weaponUpgrades = [];
+    const healthPickups = [];
+
+    const weapons = ['Basic Gun', 'Full Auto', 'Shotgun', 'Explosive Launcher', 'Laser Beam'];
+
+    function drawStickFigure(x, y, color) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      ctx.arc(x, y, 10, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x, y + 10);
+      ctx.lineTo(x, y + 30);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x - 10, y + 15);
+      ctx.lineTo(x + 10, y + 15);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x, y + 30);
+      ctx.lineTo(x - 10, y + 50);
+      ctx.moveTo(x, y + 30);
+      ctx.lineTo(x + 10, y + 50);
+      ctx.stroke();
+    }
+
+    function createEnemy() {
+      const type = Math.random() < 0.7 ? 'walker' : (Math.random() < 0.5 ? 'melee' : 'gunner');
+      const enemy = {
+        x: Math.random() * (canvas.width - 50),
+        y: 0,
+        width: 20,
+        height: 50,
+        color: type === 'gunner' ? 'red' : 'green',
+        speed: 1 + Math.random() * 1.5,
+        type: type
+      };
+      enemies.push(enemy);
+    }
+
+    function createBloodEffect(x, y) {
+      const blood = { x, y, lifetime: 20 };
+      bloodEffects.push(blood);
+    }
+
+    function createBodyParts(x, y) {
+      for (let i = 0; i < 3; i++) {
+        const part = {
+          x: x + Math.random() * 10,
+          y: y + Math.random() * 10,
+          dx: (Math.random() - 0.5) * 4,
+          dy: (Math.random() - 0.5) * 4,
+          lifetime: 50
+        };
+        bodyParts.push(part);
+      }
+    }
+
+    function createWeaponUpgrade() {
+      const weapon = {
+        x: Math.random() * canvas.width,
+        y: 0,
+        type: weapons[Math.floor(Math.random() * weapons.length)],
+        speed: 2
+      };
+      weaponUpgrades.push(weapon);
+    }
+
+    function updateWeaponUpgrades() {
+      for (const weapon of weaponUpgrades) {
+        weapon.y += weapon.speed;
+        if (
+          weapon.x < player.x + player.width &&
+          weapon.x + 10 > player.x &&
+          weapon.y < player.y + player.height &&
+          weapon.y + 10 > player.y
+        ) {
+          player.weapon = weapon.type;
+          weaponUpgrades.splice(weaponUpgrades.indexOf(weapon), 1);
+        }
+      }
+    }
+
+    function updatePlayer() {
+      if (keys.ArrowLeft && player.x > 0) player.x -= player.speed;
+      if (keys.ArrowRight && player.x < canvas.width - player.width) player.x += player.speed;
+      if (keys.ArrowUp && player.y > 0) player.y -= player.speed;
+      if (keys.ArrowDown && player.y < canvas.height - player.height) player.y += player.speed;
+    }
+
+    function shootBullet() {
+      let bulletSpeed = 7;
+      let bulletCount = 1;
+
+      if (player.weapon === 'Shotgun') bulletCount = 3;
+      if (player.weapon === 'Explosive Launcher') bulletSpeed = 4;
+      if (player.weapon === 'Full Auto') bulletCount = 2;
+
+      for (let i = 0; i < bulletCount; i++) {
+        const bullet = {
+          x: player.x + (i * 5 - 5),
+          y: player.y,
+          speed: bulletSpeed
+        };
+        player.bullets.push(bullet);
+      }
+    }
+
+    function updateBullets() {
+      for (let i = 0; i < player.bullets.length; i++) {
+        const bullet = player.bullets[i];
+        ctx.fillStyle = 'yellow';
+        ctx.fillRect(bullet.x, bullet.y, 5, 10);
+        bullet.y -= bullet.speed;
+
+        for (let j = 0; j < enemies.length; j++) {
+          const enemy = enemies[j];
+
+          if (
+            bullet.x < enemy.x + enemy.width &&
+            bullet.x + 5 > enemy.x &&
+            bullet.y < enemy.y + enemy.height &&
+            bullet.y + 5 > enemy.y
+          ) {
+            createBloodEffect(enemy.x, enemy.y);
+            createBodyParts(enemy.x, enemy.y);
+            enemies.splice(j, 1);
+            player.bullets.splice(i, 1);
+            score += 10;
+            break;
+          }
+        }
+      }
+    }
+
+    function updateEnemies() {
+      for (const enemy of enemies) {
+        enemy.y += enemy.speed;
+        if (enemy.type === 'melee' && enemy.y + enemy.height > player.y) {
+          player.health -= 5;
+          createBloodEffect(player.x, player.y);
+        }
+        if (enemy.y > canvas.height) {
+          enemies.splice(enemies.indexOf(enemy), 1);
+        }
+      }
+    }
+
+    function drawPlayer() {
+      drawStickFigure(player.x, player.y, player.color);
+    }
+
+    function drawEnemies() {
+      for (const enemy of enemies) {
+        drawStickFigure(enemy.x, enemy.y, enemy.color);
+      }
+    }
+
+    function drawBloodEffects() {
+      ctx.fillStyle = 'red';
+      for (const blood of bloodEffects) {
+        ctx.beginPath();
+        ctx.arc(blood.x, blood.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        blood.lifetime--;
+      }
+      bloodEffects = bloodEffects.filter(blood => blood.lifetime > 0);
+    }
+
+    function drawBodyParts() {
+      ctx.fillStyle = 'red';
+      for (const part of bodyParts) {
+        ctx.fillRect(part.x, part.y, 5, 5);
+        part.x += part.dx;
+        part.y += part.dy;
+        part.lifetime--;
+      }
+      bodyParts = bodyParts.filter(part => part.lifetime > 0);
+    }
+
+    function updateHUD() {
+      hud.textContent = `Health: ${Math.max(0, player.health)} | Ammo: Infinite | Weapon: ${player.weapon} | Level: 1 | Score: ${score}`;
+      if (player.health <= 0) {
+        gameRunning = false;
+        alert("Game Over! Score: " + score);
+      }
+    }
+
+    function gameLoop() {
+      if (!gameRunning) return;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      updatePlayer();
+      updateEnemies();
+      updateBullets();
+
+      drawPlayer();
+      drawEnemies();
+      drawBloodEffects();
+      drawBodyParts();
+      updateHUD();
+
+      if (Math.random() < 0.05) createEnemy();
+      if (Math.random() < 0.03) createWeaponUpgrade();
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    const keys = {};
+    window.addEventListener('keydown', (e) => {
+      keys[e.key] = true;
+      if (e.key === ' ') shootBullet();
+    });
+    window.addEventListener('keyup', (e) => keys[e.key] = false);
+
+    gameLoop();
+  </script>
+</body>
+</html>
